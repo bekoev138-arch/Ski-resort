@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALPINE — Горный спуск</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#071522;color:#fff;font-family:Inter,system-ui,Segoe UI,sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 26px}
+.brand{font-weight:900;letter-spacing:.22em;font-size:13px;text-shadow:0 2px 12px #123}
+.brand span{display:block;font-size:10px;letter-spacing:.3em;color:#c5e8ff;margin-top:5px}
+.stats{display:flex;gap:10px}.pill{background:#071b2bbd;border:1px solid #ffffff30;border-radius:14px;padding:10px 14px;backdrop-filter:blur(10px);min-width:88px}
+.pill small{display:block;color:#a8c8db;font-size:9px;letter-spacing:.16em}.pill b{font-size:19px}
+#bottom{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);text-align:center;width:min(92vw,700px)}
+#hint{font-size:12px;color:#e3f5ff;text-shadow:0 2px 8px #001;margin-bottom:12px}
+.bar{height:5px;border-radius:8px;background:#ffffff55;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#b9f1ff;box-shadow:0 0 12px #b9f1ff}
+#toast{position:absolute;top:24%;left:50%;transform:translate(-50%,-10px);font-size:clamp(20px,4vw,36px);font-weight:900;letter-spacing:.08em;text-shadow:0 4px 20px #001;opacity:0;transition:.25s}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,#071827aa,#06121de8);backdrop-filter:blur(5px);z-index:5}
+.panel{width:min(92vw,560px);padding:34px;border:1px solid #ffffff35;border-radius:26px;background:linear-gradient(145deg,#17364bdc,#071725f2);box-shadow:0 25px 100px #0009}
+.kicker{color:#9edfff;letter-spacing:.3em;font-size:10px;font-weight:800}.panel h1{font-size:clamp(36px,7vw,62px);line-height:.95;margin:14px 0 10px;letter-spacing:-.06em}.panel p{color:#c4d9e7;line-height:1.55;font-size:14px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}.choice{cursor:pointer;border:1px solid #ffffff35;border-radius:17px;background:#ffffff0b;color:white;padding:16px;text-align:left;transition:.2s}.choice.active{border-color:#9ee6ff;background:#78cfff20;box-shadow:inset 0 0 0 1px #9ee6ff}.choice strong{display:block;font-size:18px}.choice span{font-size:11px;color:#b5ccdb}
+button.start{width:100%;border:0;border-radius:14px;padding:16px;background:linear-gradient(90deg,#a8e8ff,#e1f8ff);color:#082033;font-weight:900;letter-spacing:.13em;cursor:pointer;font-size:13px}
+.controls{display:flex;gap:15px;flex-wrap:wrap;margin-top:16px;color:#a9c5d6;font-size:10px}.key{display:inline-block;padding:3px 6px;border:1px solid #ffffff45;border-radius:5px;color:white;margin-right:3px}
+#finish{display:none}
+@media(max-width:600px){.top{padding:14px}.pill{min-width:65px;padding:8px}.pill b{font-size:15px}.panel{padding:24px}.controls{gap:8px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="top"><div class="brand">NORTHLINE <span>ALPINE EXPERIENCE / 01</span></div>
+ <div class="stats"><div class="pill"><small>СКОРОСТЬ</small><b id="speed">0</b><small>КМ/Ч</small></div><div class="pill"><small>ОЧКИ</small><b id="score">0</b></div><div class="pill"><small>ВЫСОТА</small><b id="alt">2 840</b><small>М</small></div></div></div>
+ <div id="toast"></div><div id="bottom"><div id="hint">Поймай ритм горы. Собирай флаги и выполняй трюки!</div><div class="bar"><i id="progress"></i></div></div>
+</div>
+<div id="overlay"><div class="panel" id="startPanel">
+ <div class="kicker">NORTHLINE • FREERIDE SIMULATOR</div><h1>ПОЙМАЙ<br>СВОЙ СПУСК.</h1>
+ <p>Свежий снег, хвойный лес и большая альпийская трасса. Выбери снаряжение — и лети вниз, лавируя между деревьями, собирая флаги и отправляя трюки с трамплинов.</p>
+ <div class="choices"><button class="choice active" data-kind="snowboard"><strong>🏂 Сноуборд</strong><span>Свободные дуги и вращения</span></button><button class="choice" data-kind="ski"><strong>🎿 Лыжи</strong><span>Точность и скорость</span></button></div>
+ <button class="start" id="start">НАЧАТЬ СПУСК →</button>
+ <div class="controls"><span><i class="key">A</i><i class="key">D</i> или ← → поворот</span><span><i class="key">SPACE</i> прыжок / трюк</span><span><i class="key">W</i> присесть • <i class="key">R</i> заново</span></div>
+</div><div class="panel" id="finish"><div class="kicker">СПУСК ЗАВЕРШЁН</div><h1>КРАСИВО<br>ПРОШЁЛ!</h1><p id="result"></p><button class="start" id="again">ЕЩЁ ОДИН ЗАЕЗД ↗</button></div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,dpr;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);let kind='snowboard',running=false,finished=false;
+document.querySelectorAll('.choice').forEach(b=>b.onclick=()=>{document.querySelectorAll('.choice').forEach(x=>x.classList.remove('active'));b.classList.add('active');kind=b.dataset.kind});
+let player,objects,particles,keys={},last=0,toastTimer=0;
+function reset(){player={x:0,vx:0,speed:30,score:0,dist:0,jump:0,jumpV:0,air:0,lean:0, crouch:false,combo:0};objects=[];particles=[];for(let i=0;i<100;i++)spawn(i*24+25);running=true;finished=false;$('overlay').style.display='none';$('progress').style.width='0%'}
+function spawn(z){let r=Math.random(),type=r<.64?'tree':r<.82?'flag':r<.9?'rock':'ramp';objects.push({z,x:(Math.random()*2-1)*1.5,type,passed:false,spin:0})}
+function notify(t){$('toast').textContent=t;$('toast').style.opacity=1;toastTimer=1.5}
+function end(){running=false;finished=true;$('finish').style.display='block';$('startPanel').style.display='none';$('overlay').style.display='grid';$('result').textContent=`${Math.round(player.score).toLocaleString('ru-RU')} очков • ${Math.round(player.dist)} м пройдено • ${kind==='ski'?'Лыжи':'Сноуборд'}. Попробуй улучшить результат!`}
+$('start').onclick=()=>{reset();last=performance.now()};$('again').onclick=()=>{ $('finish').style.display='none';$('startPanel').style.display='block';reset();last=performance.now()};
+addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyR'&&running)reset()});addEventListener('keyup',e=>keys[e.code]=false);
+function project(x,z){let t=Math.max(0,Math.min(1,1-z/210));let y=H*.25+t*t*H*.88;let width=(W*.12+t*W*.58);return {x:W/2+x*width*.55,y,w:width}}
+function drawMountain(){let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#83b9d5');sky.addColorStop(.48,'#d7eaf0');sky.addColorStop(1,'#f4f8f6');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant ridges
+ for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(0,H*.48+k*20);for(let x=0;x<=W+20;x+=20){let y=H*(.25+k*.055)+Math.sin(x*.008+k*2)*H*.08+Math.sin(x*.021+k)*H*.035;ctx.lineTo(x,y)}ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.fillStyle=['#8caebd','#b2c9d1','#dce8e9'][k];ctx.fill()}
+ // sun glow
+ let g=ctx.createRadialGradient(W*.78,H*.17,4,W*.78,H*.17,H*.22);g.addColorStop(0,'#fff9dfaa');g.addColorStop(1,'#fff9df00');ctx.fillStyle=g;ctx.fillRect(0,0,W,H*.5);
+}
+function tree(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#594d42';ctx.fillRect(-3,0,6,17);for(let i=0;i<4;i++){let yy=-i*15;ctx.beginPath();ctx.moveTo(0,yy-42);ctx.lineTo(-22+i*3,yy+3);ctx.lineTo(22-i*3,yy+3);ctx.closePath();ctx.fillStyle=['#153f3d','#1b5148','#246052','#2d6c58'][i];ctx.fill();ctx.strokeStyle='#eaf7f7';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,yy-40);ctx.lineTo(-13+i*2,yy-5);ctx.stroke()}ctx.restore()}
+function drawSlope(){let horizon=H*.31;ctx.beginPath();ctx.moveTo(W*.42,horizon);ctx.lineTo(W*.58,horizon);ctx.lineTo(W*1.25,H);ctx.lineTo(-W*.25,H);ctx.closePath();let grad=ctx.createLinearGradient(0,horizon,0,H);grad.addColorStop(0,'#eff8f8');grad.addColorStop(1,'#c8dfe6');ctx.fillStyle=grad;ctx.fill();
+ // slope tracks
+ for(let i=-5;i<=5;i++){ctx.beginPath();ctx.moveTo(W/2+i*3,horizon);ctx.lineTo(W/2+i*W*.15,H);ctx.strokeStyle=i%2?'#ffffff30':'#8fb4c422';ctx.lineWidth=2;ctx.stroke()}
+ // forest banks
+ for(let side of [-1,1])for(let i=0;i<16;i++){let t=i/16, y=horizon+t*t*(H-horizon),x=W/2+side*(W*.11+t*W*.49);tree(x,y,0.18+t*1.08)}
+}
+function drawObject(o){let p=project(o.x,o.z);if(o.z<0||o.z>210)return;let s=.15+(1-o.z/210)*1.4;
+ if(o.type==='tree'){tree(p.x,p.y,s*.82)}
+ if(o.type==='rock'){ctx.fillStyle='#81959a';ctx.beginPath();ctx.ellipse(p.x,p.y,12*s,7*s,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#edf6f6';ctx.beginPath();ctx.ellipse(p.x-3*s,p.y-4*s,8*s,3*s,0,0,Math.PI*2);ctx.fill()}
+ if(o.type==='flag'){ctx.strokeStyle='#5e777c';ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,p.y-35*s);ctx.stroke();ctx.fillStyle='#ffb84d';ctx.beginPath();ctx.moveTo(p.x,p.y-35*s);ctx.lineTo(p.x+20*s,p.y-28*s);ctx.lineTo(p.x,p.y-20*s);ctx.fill()}
+ if(o.type==='ramp'){ctx.fillStyle='#8caaa9';ctx.beginPath();ctx.moveTo(p.x-34*s,p.y);ctx.quadraticCurveTo(p.x-8*s,p.y-30*s,p.x+35*s,p.y);ctx.closePath();ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3*s;ctx.stroke()}
+}
+function drawPlayer(){let x=W/2+player.x*W*.28,y=H*.79-player.jump*H*.16;ctx.save();ctx.translate(x,y);let tilt=player.lean*.18;ctx.rotate(tilt);let scale=Math.min(W/900,1.25);ctx.scale(scale,scale);
+ // shadow
+ ctx.fillStyle='#59798755';ctx.beginPath();ctx.ellipse(0,20+player.jump*20,34,8,0,0,7);ctx.fill();
+ // board / skis
+ if(kind==='snowboard'){ctx.rotate(-.16);ctx.fillStyle='#163a4e';ctx.beginPath();ctx.roundRect(-38,10,76,9,7);ctx.fill();ctx.fillStyle='#9ee9ff';ctx.fillRect(-20,11,40,3)}
+ else{ctx.fillStyle='#17394b';ctx.beginPath();ctx.roundRect(-30,9,27,5,4);ctx.roundRect(4,9,27,5,4);ctx.fill();ctx.strokeStyle='#a5eaff';ctx.lineWidth=2;ctx.stroke()}
+ ctx.rotate(.16);ctx.strokeStyle='#182e3c';ctx.lineWidth=8;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-8,2);ctx.lineTo(-12,-19);ctx.moveTo(8,2);ctx.lineTo(12,-19);ctx.stroke();
+ ctx.fillStyle='#f0784c';ctx.beginPath();ctx.roundRect(-17,-47,34,29,8);ctx.fill();ctx.fillStyle='#152e3b';ctx.beginPath();ctx.arc(0,-55,12,0,7);ctx.fill();ctx.fillStyle='#aeeaff';ctx.fillRect(-9,-58,18,5);
+ if(player.air>0){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-34,28,-2.5,1.5);ctx.stroke()}
+ ctx.restore()}
+function frame(now){let dt=Math.min((now-last)/1000||0,.035);last=now;
+ if(running){let steer=(keys.ArrowLeft||keys.KeyA?-1:0)+(keys.ArrowRight||keys.KeyD?1:0);player.crouch=!!keys.KeyW;player.vx+=(steer*3.4-player.vx*2.2)*dt;player.x+=player.vx*dt;player.x=Math.max(-1.65,Math.min(1.65,player.x));player.lean=player.vx;
+ player.speed+=(player.crouch?14:4)*dt;player.speed=Math.min(player.speed,kind==='ski'?105:92);player.dist+=player.speed/3.6*dt;player.score+=player.speed*.04;
+ player.jump=Math.max(0,player.jump+player.jumpV*dt);player.jumpV-=2.7*dt;if(player.jump===0)player.jumpV=0;
+ if(keys.Space&&player.jump===0){player.jumpV=3.6;player.air=1;keys.Space=false}
+ for(let o of objects){o.z-=player.speed/3.6*dt*2.5;if(!o.passed&&o.z<4&&o.z>0){o.passed=true;if(o.type==='flag'){player.score+=250;notify('+250 • ФЛАГ');}if(o.type==='ramp'){if(player.jump>0.15){player.score+=700;notify('BIG AIR  +700');}else{player.jumpV=4.8;player.score+=350;notify('ПРЫЖОК!  +350')}}if((o.type==='tree'||o.type==='rock')&&Math.abs(o.x-player.x)<.36){player.speed*=.65;player.score=Math.max(0,player.score-100);notify('ОСТОРОЖНО!');}}}
+ objects=objects.filter(o=>o.z>-10);while(objects.length<100)spawn(190+Math.random()*100);
+ if(player.air>0){player.air+=dt;if(player.jump===0&&player.air>.35){player.score+=Math.round(player.air*180);player.air=0;notify('ЧИСТОЕ ПРИЗЕМЛЕНИЕ')}}if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0}
+ $('speed').textContent=Math.round(player.speed);$('score').textContent=Math.round(player.score).toLocaleString('ru-RU');$('alt').textContent=Math.max(1200,2840-Math.round(player.dist*.7)).toLocaleString('ru-RU');$('progress').style.width=Math.min(100,player.dist/1250*100)+'%';if(player.dist>1250)end();
+ }
+ drawMountain();drawSlope();objects.slice().sort((a,b)=>b.z-a.z).forEach(drawObject);
+ // flying snow
+ if(running&&Math.random()<.7)particles.push({x:Math.random()*W,y:0,v:100+Math.random()*180,r:1+Math.random()*2});
+ particles.forEach(p=>{p.y+=p.v*(running?dt:0.016);p.x-=player.vx*18;ctx.fillStyle='#fff9';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill()});particles=particles.filter(p=>p.y<H);
+ drawPlayer();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script></body></html>
